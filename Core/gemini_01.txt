@@ -1,0 +1,30 @@
+Este conjunto de archivos describe el ciclo de vida completo de una aplicación para un microcontrolador STM32F103RBT6 (Cortex-M3), desde el arranque físico hasta el parpadeo de un LED mediante interrupciones y retardos.
+A continuación, presento el análisis detallado del funcionamiento y la evolución de las frecuencias del sistema.
+1. Análisis de los Archivos Fuente
+startup_stm32f103rbtx.s (El arranque)
+Es el código en ensamblador que se ejecuta inmediatamente después del Reset. Su función es preparar el hardware para que el código en C pueda ejecutarse.
+Vector Table (g_pfnVectors): Define las direcciones de memoria de todos los manejadores de interrupciones. La primera posición es la cima de la pila (Stack) y la segunda es el Reset_Handler.Reset_Handler:Llama a SystemInit (configuración básica de registros).
+Copia de datos: Copia los valores iniciales de las variables globales de la Flash a la SRAM (sección .data).
+Limpieza de BSS: Inicializa con ceros las variables globales no inicializadas (sección .bss).
+Salta a main().
+main.c (La aplicación)
+Contiene la lógica principal del usuario.
+HAL_Init(): Inicializa la biblioteca HAL, activa el SysTick (por defecto a 1ms) y la interfaz de Flash.
+SystemClock_Config(): Esta es la parte crítica. Configura los osciladores y multiplicadores (PLL) para definir la velocidad de operación del chip.
+Inicialización de Periféricos: Configura el puerto serie (USART2) a 115200 baudios y los pines GPIO (el LED LD2 como salida y el botón B1 como interrupción externa).
+Bucle Infinito (while(1)): Alterna el estado del pin LD2 (conmuta el LED) y espera 500 ms usando HAL_Delay.
+stm32f1xx_it.c (Interrupciones)Contiene los manejadores de interrupciones (ISR).
+SysTick_Handler: Se ejecuta cada 1 ms. Llama a HAL_IncTick(), que incrementa un contador interno necesario para que funciones como HAL_Delay funcionen correctamente.
+EXTI15_10_IRQHandler: Se dispara cuando presionas el botón azul (B1) de la placa NUCLEO. Llama a la función de la HAL que gestiona la limpieza de banderas de interrupción de GPIO.2. 
+Evolución de Frecuencias (Fase de Inicio a Main)
+Para calcular las frecuencias, debemos analizar los parámetros de SystemClock_Config() en main.c. El STM32F103 utiliza un oscilador interno HSI de 8 MHz como base.
+Fase 1: Desde Reset_Handler hasta antes de SystemClock_Config()
+Al arrancar, el microcontrolador utiliza por defecto el oscilador interno (HSI) sin multiplicadores.
+SystemCoreClock (HCLK): 8 MHz.SysTick: Aún no está configurado (frecuencia 0 Hz hasta que se llama a HAL_Init). Tras HAL_Init, se configura para dispararse cada 1 ms basándose en los 8 MHz iniciales.
+Fase 2: Ejecución de SystemClock_Config()
+El código realiza la siguiente configuración:
+Fuente: RCC_OSCILLATORTYPE_HSI (8 MHz).
+PLL Source: RCC_PLLSOURCE_HSI_DIV2. Esto toma el HSI y lo divide por 2: $8 \text{ MHz} / 2 = 4 \text{ MHz}$.
+PLL Multiplier: RCC_PLL_MUL16. Multiplica el resultado anterior por 16: $4 \text{ MHz} \times 16 = 64 \text{ MHz}$.
+System Clock Source: Se selecciona el PLL como fuente del reloj del sistema (SYSCLK).
+Fase 3: En el loop principal while(1)Una vez finalizada la configuración, las frecuencias se estabilizan en los siguientes valores:ParámetroValor FinalDetalle TécnicoSYSCLK64 MHzFrecuencia de salida del PLL.HCLK (AHB Bus)64 MHzEl divisor AHBCLKDivider es /1.SystemCoreClock64 MHzEs la frecuencia que llega al núcleo (Cortex-M3).
